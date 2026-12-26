@@ -6,7 +6,7 @@ import { FONT_DM, FONT_PLAYFAIR } from "@/lib/fontStacks";
 
 const PROMO_ENABLED = process.env.NEXT_PUBLIC_BOX_OFFICE_BUFF_PROMO === "on";
 const PROMO_URL =
-  "https://box-office-buff.vercel.app/?utm_source=taglines&utm_medium=popup&utm_campaign=try_box_office_buff";
+  "https://box-office-buff.vercel.app/?utm_source=taglines&utm_medium=popup&utm_campaign=cross_promo";
 const KEY_SNOOZED_UNTIL = "taglines-bob-promo-snoozed-until";
 const SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Let the result land before anything slides over it. */
