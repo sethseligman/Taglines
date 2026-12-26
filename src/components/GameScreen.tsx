@@ -21,6 +21,7 @@ import { FONT_DM, FONT_PLAYFAIR } from "@/lib/fontStacks";
 import { useGameShell } from "@/lib/gameShellContext";
 import { getHintBodyForLevel } from "@/lib/hintContent";
 import { narratorResultLine } from "@/lib/narratorResult";
+import { trackEvent } from "@/lib/analytics";
 import { buildShareText, copyShareToClipboard } from "@/lib/share";
 import { SLAM_THINK_MS } from "@/lib/slamEntrance";
 import {
@@ -34,6 +35,7 @@ import {
   markDailyResultSeen,
   maybeUpdateStoredBestStreak,
 } from "@/lib/storage";
+import { BoxOfficeBuffPromo } from "./BoxOfficeBuffPromo";
 import { GameEndSequence } from "./GameEndSequence";
 import { GuessInput } from "./GuessInput";
 import { HintReveal } from "./HintReveal";
@@ -101,11 +103,10 @@ function formatCountdownToLocalMidnight(): string {
 }
 
 export interface GameScreenProps {
-  mode: "daily" | "practice";
+  mode: Mode;
 }
 
-export function GameScreen({ mode: initialMode }: GameScreenProps) {
-  const [mode, setMode] = useState<Mode>(initialMode);
+export function GameScreen({ mode }: GameScreenProps) {
   const [dailyPayload, setDailyPayload] = useState<{ movie: Movie; dateKey: string } | null>(null);
   const [dailyFailed, setDailyFailed] = useState(false);
   const [practiceMovie, setPracticeMovie] = useState<Movie | null>(null);
@@ -113,6 +114,7 @@ export function GameScreen({ mode: initialMode }: GameScreenProps) {
   const [dailyCompletion, setDailyCompletion] = useState<DailyCompletionResult | null>(null);
   const [countdown, setCountdown] = useState(() => formatCountdownToLocalMidnight());
   const [copied, setCopied] = useState(false);
+  const [dailyResultSettled, setDailyResultSettled] = useState(false);
   const [resultPosterError, setResultPosterError] = useState(false);
   const [bestStreak, setBestStreak] = useState(() =>
     typeof window !== "undefined" ? getStoredBestStreak() : 0
@@ -575,10 +577,21 @@ export function GameScreen({ mode: initialMode }: GameScreenProps) {
 
   const handleGuessSubmit = useCallback(
     (value: string) => {
+      if (mode === "daily" && state.status === "playing" && state.guessesUsed === 0) {
+        trackEvent("daily_started");
+      }
       submitGuess(value);
     },
-    [submitGuess]
+    [submitGuess, mode, state.status, state.guessesUsed]
   );
+
+  // A finished daily reloads as status "playing", so this fires only when the game ends live.
+  useEffect(() => {
+    if (mode !== "daily" || state.status === "playing") return;
+    trackEvent("daily_finished", { result: state.status, guesses: state.guessesUsed });
+    // guessesUsed is final once status leaves "playing".
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, state.status]);
 
   const clearIdleTooltipTimer = useCallback(() => {
     if (idleTimerRef.current) {
@@ -851,9 +864,8 @@ export function GameScreen({ mode: initialMode }: GameScreenProps) {
     const resultStatus = isDailyResult ? dailyResult!.status : state.status;
     const resultGuesses = isDailyResult ? dailyResult!.guessesUsed : state.guessesUsed;
     const resultHintsUsed = Math.max(resultGuesses - 1, 0);
-    const resultSolveSummary = `Solved in ${resultGuesses} ${
-      resultGuesses === 1 ? "guess" : "guesses"
-    }${resultHintsUsed > 0 ? ` · ${resultHintsUsed} hints used` : ""}`;
+    /** Only shown after a loss; wins get the big "solved in" number instead. */
+    const lossSummary = `Didn't solve it · ${resultHintsUsed} hints used`;
     const resultTitle = isDailyResult ? dailyResult!.movieTitle : state.movie.title;
     const resultYear = isDailyResult ? dailyResult!.movieYear : state.movie.year;
     const resultGenre = isDailyResult ? dailyResult!.movieGenre : state.movie.genre;
@@ -896,6 +908,7 @@ export function GameScreen({ mode: initialMode }: GameScreenProps) {
           onSequenceComplete={() => {
             if (isDailyResult && dailyResult) {
               markDailyResultSeen(dailyResult.dateKey);
+              setDailyResultSettled(true);
             }
           }}
         >
@@ -939,7 +952,7 @@ export function GameScreen({ mode: initialMode }: GameScreenProps) {
                       className="mt-4 text-[#f0ede6]"
                       style={{ fontFamily: '"DM Sans", sans-serif', fontSize: "1rem" }}
                     >
-                      {resultSolveSummary}
+                      {lossSummary}
                     </p>
                   )}
                   {isDailyResult ? (
@@ -953,18 +966,7 @@ export function GameScreen({ mode: initialMode }: GameScreenProps) {
                 </>
               }
             />
-            {isDailyResult ? (
-              <div className="mt-3 w-full text-center">
-                <button
-                  type="button"
-                  onClick={() => setMode("practice")}
-                  className="transition hover:opacity-90"
-                  style={{ fontFamily: '"DM Sans", sans-serif', fontSize: 13, color: "#6B6860" }}
-                >
-                  Need more Taglines? <span style={{ color: "#A8A49C" }}>Play practice mode</span>
-                </button>
-              </div>
-            ) : (
+            {isDailyResult ? null : (
               <div className="mt-4 flex w-full flex-col items-center gap-3">
                 <div className="flex w-full max-w-[320px] flex-row flex-wrap justify-center gap-2">
                   <button
@@ -988,6 +990,7 @@ export function GameScreen({ mode: initialMode }: GameScreenProps) {
             )}
           </div>
         </GameEndSequence>
+        {isDailyResult && dailyResultSettled ? <BoxOfficeBuffPromo /> : null}
       </ResultAppShell>
     );
   }

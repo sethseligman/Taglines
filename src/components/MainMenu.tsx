@@ -102,9 +102,6 @@ export function MainMenu({ gameLocked = false }: MainMenuProps) {
     setContactOpen(true);
   };
 
-  const todayDisabled = gameLocked;
-  const practiceDisabled = gameLocked;
-
   const menu =
     open && menuPos && mounted ? (
       <div
@@ -126,21 +123,16 @@ export function MainMenu({ gameLocked = false }: MainMenuProps) {
           animation: reduceMotion ? undefined : "mainMenuFadeIn 150ms var(--ease-out) both",
         }}
       >
-        <MenuRowLink label="Today" href="/play" disabled={todayDisabled} onNavigate={close} />
-        <MenuRowLink
-          label="Practice"
-          href="/play/practice"
-          disabled={practiceDisabled}
-          onNavigate={close}
-        />
-        <MenuDivider />
-        <MenuRow label="Challenges" disabled soon />
-        <MenuRow label="Playlists" disabled soon />
-        <MenuDivider />
+        <MenuRowLink label="Today" href="/" disabled={gameLocked} onNavigate={close} />
         <MenuRow label="How to Play" onSelect={selectHowToPlay} />
         <MenuRow label="Contact" onSelect={selectContact} />
         <MenuDivider />
-        <MenuRow label="Sign Up / Log In" disabled soon />
+        <MenuRowLink
+          label="More challenges"
+          href="/challenges"
+          disabled={gameLocked}
+          onNavigate={close}
+        />
         <style jsx global>{`
           @keyframes mainMenuFadeIn {
             from {
@@ -183,12 +175,11 @@ type MenuRowProps = {
   sublabel?: string;
   active?: boolean;
   disabled?: boolean;
-  soon?: boolean;
   onSelect?: () => void;
 };
 
-function MenuRow({ label, sublabel, active, disabled, soon, onSelect }: MenuRowProps) {
-  const isDisabled = Boolean(disabled || soon);
+function MenuRow({ label, sublabel, active, disabled, onSelect }: MenuRowProps) {
+  const isDisabled = Boolean(disabled);
   const labelColor = isDisabled ? "#6B6860" : active ? GOLD : "#F0EDE6";
   const sublabelColor = "#6B6860";
 
@@ -240,7 +231,6 @@ function MenuRow({ label, sublabel, active, disabled, soon, onSelect }: MenuRowP
             </span>
           ) : null}
         </span>
-        {soon ? <span style={{ fontSize: 12, color: "#4a4844", flexShrink: 0 }}>Soon</span> : null}
       </button>
     </div>
   );

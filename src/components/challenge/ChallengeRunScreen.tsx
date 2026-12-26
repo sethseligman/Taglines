@@ -184,8 +184,8 @@ export function ChallengeRunScreen({ challenge, legs }: ChallengeRunScreenProps)
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6 text-center">
         <p className="text-foreground">Today&apos;s challenge isn&apos;t ready yet. Check back soon.</p>
-        <Link href="/" className="mt-4 text-sm text-gold">
-          ← Portal
+        <Link href="/challenges" className="mt-4 text-sm text-gold">
+          ← More challenges
         </Link>
       </div>
     );
@@ -222,8 +222,8 @@ export function ChallengeRunScreen({ challenge, legs }: ChallengeRunScreenProps)
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6 text-center">
         <p className="text-foreground">No movies configured for this challenge.</p>
-        <Link href="/" className="mt-4 text-sm text-gold">
-          ← Portal
+        <Link href="/challenges" className="mt-4 text-sm text-gold">
+          ← More challenges
         </Link>
       </div>
     );

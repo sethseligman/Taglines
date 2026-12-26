@@ -21,8 +21,10 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Features
 
-- **Daily mode** — One movie per day from Supabase schedule (or local fallback). Streak and history in `localStorage`.
-- **Practice mode** — Random movie from Supabase or local sample set.
+- **Daily mode** — The home page. One movie per day from Supabase schedule (or local fallback). Streak and history in `localStorage`.
+- **More challenges** — `/challenges`, linked only from the menu: challenge sets, daily challenge pools and practice mode (random movie).
+- **Box Office Buff pop-up** — Shown after a player finishes the daily; hidden for 7 days once clicked or dismissed. Controlled by `BOX_OFFICE_BUFF_PROMO` (`on`/`off`, applied at build time): off in production unless set, on in previews and locally.
+- **Analytics events** (Vercel Web Analytics) — `daily_started`, `daily_finished`, `bob_promo_shown`, `bob_promo_clicked`, `bob_promo_dismissed`.
 - **Broad autocomplete catalog** — TMDB-derived local catalog powers suggestions through server-side search (client receives only top matches); guess validation still uses current playable answer logic.
 - **Answer normalization** — Ignores capitalization and punctuation; handles “Part I”/“Part 1” and leading “The”; accepts configured aliases.
 - **Admin** — `/admin`: create/edit movies, taglines, accepted aliases, and daily schedule (password-protected via `ADMIN_SECRET`).
