@@ -1,12 +1,19 @@
 "use client";
 
+import { useEffect } from "react";
 import { HowToPlayModal } from "@/components/HowToPlayModal";
 import { MainMenu } from "@/components/MainMenu";
 import { SplashModal } from "@/components/SplashModal";
 import { TaglinesWordmark } from "@/components/ui/TaglinesWordmark";
+import { trackEvent } from "@/lib/analytics";
 import { GameShellProvider, useGameShell } from "@/lib/gameShellContext";
+import { captureTrafficSource } from "@/lib/trafficSource";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  useEffect(() => {
+    if (captureTrafficSource()) trackEvent("tagged_visit");
+  }, []);
+
   return (
     <GameShellProvider>
       <AppShellHeader>{children}</AppShellHeader>
