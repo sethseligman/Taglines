@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { searchAutocompleteSuggestions } from "@/actions/movies";
 import { normalizeForAutocompleteMatch } from "@/lib/answerNormalize";
+import { titleKey } from "@/lib/titleMatch";
 import type { SuggestionCatalogItem } from "@/types/suggestion";
 
 interface GuessInputProps {
@@ -44,8 +45,8 @@ export function GuessInput({
 }: GuessInputProps) {
   const [value, setValue] = useState("");
   const [open, setOpen] = useState(false);
-  const [highlightIndex, setHighlightIndex] = useState(0);
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  /** Suggestion shown in the box while arrowing through the list; -1 shows what the player typed. */
+  const [highlightIndex, setHighlightIndex] = useState(-1);
   const [filtered, setFiltered] = useState<SuggestionCatalogItem[]>([]);
   const [showDuplicateFeedback, setShowDuplicateFeedback] = useState(false);
   const [shakeActive, setShakeActive] = useState(false);
@@ -57,7 +58,9 @@ export function GuessInput({
   const lastDuplicateSignalRef = useRef(duplicateSignal);
   const duplicateClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shakeResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const selectedSubmitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Query the current suggestions were fetched for; null while they are out of date. */
+  const filteredQueryRef = useRef<string | null>(null);
+  const latestValueRef = useRef("");
 
   const clearDuplicateFeedback = useCallback(() => {
     if (duplicateClearTimerRef.current) {
@@ -90,7 +93,7 @@ export function GuessInput({
   const clearAfterSubmit = useCallback(() => {
     setValue("");
     setOpen(false);
-    setHighlightIndex(0);
+    setHighlightIndex(-1);
   }, []);
 
   /** Every successful guess path ends here: same clear, blur (dismiss keyboard), relaxed layout. */
@@ -113,21 +116,29 @@ export function GuessInput({
     [onSubmit, clearAfterSubmit, onLayoutBreathingChange]
   );
 
-  const submitCurrent = useCallback(() => {
-    finishSubmit(value);
-  }, [value, finishSubmit]);
-
   const showDropdown = open && filtered.length > 0;
+  const shownValue =
+    showDropdown && highlightIndex >= 0 ? (filtered[highlightIndex]?.title ?? value) : value;
 
-  const resetHighlight = useCallback(() => {
-    setHighlightIndex(0);
+  const submitCurrent = useCallback(() => {
+    finishSubmit(shownValue);
+  }, [shownValue, finishSubmit]);
+
+  /** Put a suggestion in the box without spending a guess. */
+  const fillWith = useCallback((title: string) => {
+    setValue(title);
+    setOpen(false);
+    setHighlightIndex(-1);
+    inputRef.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
-    setHighlightIndex(0);
+    latestValueRef.current = value;
+    setHighlightIndex(-1);
   }, [value]);
 
   useEffect(() => {
+    filteredQueryRef.current = null;
     if (!open || disabled) {
       setFiltered([]);
       return;
@@ -142,6 +153,8 @@ export function GuessInput({
       try {
         const results = await searchAutocompleteSuggestions(trimmed);
         if (queryRequestIdRef.current !== requestId) return;
+        filteredQueryRef.current = trimmed;
+        setHighlightIndex(-1);
         setFiltered(results);
       } catch {
         if (queryRequestIdRef.current !== requestId) return;
@@ -156,9 +169,6 @@ export function GuessInput({
       clearDuplicateFeedback();
       if (blurLayoutTimeoutRef.current) {
         clearTimeout(blurLayoutTimeoutRef.current);
-      }
-      if (selectedSubmitTimerRef.current) {
-        clearTimeout(selectedSubmitTimerRef.current);
       }
     };
   }, [clearDuplicateFeedback]);
@@ -195,46 +205,64 @@ export function GuessInput({
     }, 180);
   }, [onLayoutBreathingChange]);
 
+  /**
+   * Enter never submits a title the player can't see in the box. A partial title is completed
+   * first ("shawsh" → "The Shawshank Redemption") and the next Enter submits it.
+   */
+  const handleEnter = useCallback(async () => {
+    const typed = value.trim();
+    if (!open || highlightIndex >= 0 || normalizeForAutocompleteMatch(typed).length < 2) {
+      finishSubmit(shownValue);
+      return;
+    }
+    let suggestions = filtered;
+    if (filteredQueryRef.current !== typed) {
+      try {
+        suggestions = await searchAutocompleteSuggestions(typed);
+      } catch {
+        suggestions = [];
+      }
+      if (latestValueRef.current.trim() !== typed) return;
+    }
+    const typedKey = titleKey(typed);
+    if (suggestions.length === 0 || suggestions.some((s) => titleKey(s.title) === typedKey)) {
+      finishSubmit(typed);
+    } else {
+      fillWith(suggestions[0]!.title);
+    }
+  }, [value, open, highlightIndex, shownValue, filtered, finishSubmit, fillWith]);
+
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if (!showDropdown) {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          finishSubmit(value);
-        }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        void handleEnter();
         return;
       }
+      if (!showDropdown) return;
+      // -1 is the player's own text, so arrowing past either end brings it back.
       switch (e.key) {
         case "ArrowDown":
           e.preventDefault();
-          setHighlightIndex((i) => (i + 1) % filtered.length);
+          setHighlightIndex((i) => (i + 1 >= filtered.length ? -1 : i + 1));
           break;
         case "ArrowUp":
           e.preventDefault();
-          setHighlightIndex((i) => (i - 1 + filtered.length) % filtered.length);
-          break;
-        case "Enter":
-          e.preventDefault();
-          const picked = filtered[highlightIndex];
-          if (picked) {
-            finishSubmit(picked.title);
-          } else {
-            submitCurrent();
-          }
+          setHighlightIndex((i) => (i < 0 ? filtered.length - 1 : i - 1));
           break;
         case "Escape":
           setOpen(false);
-          inputRef.current?.blur();
+          setHighlightIndex(-1);
           break;
         default:
           break;
       }
     },
-    [showDropdown, filtered, highlightIndex, value, submitCurrent, finishSubmit]
+    [showDropdown, filtered.length, handleEnter]
   );
 
   useEffect(() => {
-    if (showDropdown && listRef.current) {
+    if (showDropdown && highlightIndex >= 0 && listRef.current) {
       const el = listRef.current.children[highlightIndex] as HTMLElement | undefined;
       el?.scrollIntoView({ block: "nearest", behavior: "auto" });
     }
@@ -246,20 +274,15 @@ export function GuessInput({
       const target = e.target as Node | null;
       if (!target) return;
       if (!containerRef.current?.contains(target)) {
+        // Keep the suggestion on show, so tapping Guess submits what the player sees.
+        setValue(shownValue);
         setOpen(false);
         onLayoutBreathingChange?.(true);
       }
     };
     window.addEventListener("pointerdown", handlePointerDown);
     return () => window.removeEventListener("pointerdown", handlePointerDown);
-  }, [open, onLayoutBreathingChange]);
-
-  const handleSelect = useCallback(
-    (item: SuggestionCatalogItem) => {
-      finishSubmit(item.title);
-    },
-    [finishSubmit]
-  );
+  }, [open, shownValue, onLayoutBreathingChange]);
 
   const inputClassName = submitInline
     ? "w-full rounded-xl border border-white/15 bg-surface px-4 py-3 text-base text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-out focus:border-gold/50 focus:ring-2 focus:ring-gold/20 disabled:opacity-50"
@@ -277,7 +300,7 @@ export function GuessInput({
       <input
         ref={inputRef}
         type="text"
-        value={value}
+        value={shownValue}
         onChange={(e) => {
           const v = e.target.value;
           setValue(v);
@@ -293,7 +316,7 @@ export function GuessInput({
         aria-autocomplete="list"
         aria-expanded={showDropdown}
         aria-controls="guess-suggestions"
-        aria-activedescendant={showDropdown ? `guess-option-${highlightIndex}` : undefined}
+        aria-activedescendant={showDropdown && highlightIndex >= 0 ? `guess-option-${highlightIndex}` : undefined}
         id="guess-input"
         autoComplete="off"
         inputMode="search"
@@ -314,27 +337,11 @@ export function GuessInput({
               id={`guess-option-${i}`}
               role="option"
               aria-selected={i === highlightIndex}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                if (selectedSubmitTimerRef.current) {
-                  clearTimeout(selectedSubmitTimerRef.current);
-                  selectedSubmitTimerRef.current = null;
-                }
-                setSelectedIndex(i);
-                selectedSubmitTimerRef.current = setTimeout(() => {
-                  handleSelect(item);
-                  setSelectedIndex(null);
-                  selectedSubmitTimerRef.current = null;
-                }, 150);
-              }}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => fillWith(item.title)}
               className={`cursor-pointer select-none px-5 py-3 text-left text-foreground transition-colors duration-150 ease-out touch-manipulation ${
                 i === highlightIndex ? "bg-gold/25 text-gold" : "[@media(hover:hover)_and_(pointer:fine)]:hover:bg-white/10"
               }`}
-              style={
-                selectedIndex === i
-                  ? { background: "rgba(201, 169, 110, 0.15)", borderLeft: "2px solid #C9A96E" }
-                  : undefined
-              }
             >
               <div className="flex items-center justify-between gap-3">
                 <span className="break-words">{item.title}</span>

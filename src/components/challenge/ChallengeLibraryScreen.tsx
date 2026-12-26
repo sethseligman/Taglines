@@ -3,24 +3,12 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { DbChallenge } from "@/types/challenges";
-import type { DailyCompletionResult } from "@/lib/storage";
-import { getDailyCompletionResult } from "@/lib/storage";
 import { getPortalChallengeProgress, loadChallengeRun, totalGuessesForRun } from "@/lib/challengeRunStorage";
 import { getTodayDateKey } from "@/lib/generateChallengeDailyLegs";
 import { FONT_DM, FONT_PLAYFAIR } from "@/lib/fontStacks";
 
-export interface PortalScreenProps {
-  dateKey: string;
-  dailyTagline: string | null;
+export interface ChallengeLibraryScreenProps {
   challenges: DbChallenge[];
-}
-
-function formatDailyResultSummary(result: DailyCompletionResult): string {
-  if (result.status === "won") {
-    const n = result.guessesUsed;
-    return `Solved in ${n} ${n === 1 ? "guess" : "guesses"}`;
-  }
-  return `Didn't solve · ${result.guessesUsed} guesses`;
 }
 
 type ChallengeTileStatusIcon = "done" | "failed" | null;
@@ -70,20 +58,18 @@ function dailyPoolTileStatus(challenge: DbChallenge, storageReady: boolean): Cha
   };
 }
 
-export function PortalScreen({ dateKey, dailyTagline, challenges }: PortalScreenProps) {
-  const [dailyResult, setDailyResult] = useState<DailyCompletionResult | null>(null);
+/** Everything beyond the daily: challenge sets, daily challenge pools and practice. Reached from the menu only. */
+export function ChallengeLibraryScreen({ challenges }: ChallengeLibraryScreenProps) {
   const [storageReady, setStorageReady] = useState(false);
 
   useEffect(() => {
-    setDailyResult(getDailyCompletionResult(dateKey));
     setStorageReady(true);
-  }, [dateKey]);
+  }, []);
 
   const completionChallenges = challenges.filter(
     (c) => c.type === "completion" || c.type === "one_off"
   );
   const dailyPoolChallenges = challenges.filter((c) => c.type === "daily_pool");
-  const isCompleted = dailyResult != null;
 
   return (
     <div
@@ -104,11 +90,20 @@ export function PortalScreen({ dateKey, dailyTagline, challenges }: PortalScreen
 
       <div className="mx-auto w-full max-w-2xl px-4 md:px-6">
         <main className="relative pb-10 pt-4">
-          <DailyHeroCard
-            dailyTagline={dailyTagline}
-            dailyResult={dailyResult}
-            isCompleted={isCompleted}
-          />
+          <h1
+            className="leading-tight"
+            style={{
+              fontFamily: FONT_PLAYFAIR,
+              fontWeight: 700,
+              fontSize: 22,
+              color: "var(--foreground)",
+            }}
+          >
+            More challenges
+          </h1>
+          <p className="mt-1 text-[13px]" style={{ color: "#9a968c" }}>
+            Extras for when one tagline a day isn&apos;t enough.
+          </p>
 
           {completionChallenges.length > 0 ? (
             <section className="mt-6">
@@ -132,7 +127,6 @@ export function PortalScreen({ dateKey, dailyTagline, challenges }: PortalScreen
                     />
                   );
                 })}
-                {dailyPoolChallenges.length === 0 ? <SeeAllTile /> : null}
               </div>
             </section>
           ) : null}
@@ -159,130 +153,29 @@ export function PortalScreen({ dateKey, dailyTagline, challenges }: PortalScreen
                     />
                   );
                 })}
-                <SeeAllTile />
               </div>
             </section>
           ) : null}
+
+          <div className="mt-8 flex flex-col items-center gap-4 text-[13px]">
+            <Link
+              href="/play/practice"
+              className="no-underline transition hover:opacity-80"
+              style={{ color: "#A8A49C" }}
+            >
+              Practice with a random film
+            </Link>
+            <Link
+              href="/"
+              className="no-underline transition hover:opacity-80"
+              style={{ color: "var(--gold)" }}
+            >
+              ← Today&apos;s tagline
+            </Link>
+          </div>
         </main>
       </div>
     </div>
-  );
-}
-
-function DailyHeroCard({
-  dailyTagline,
-  dailyResult,
-  isCompleted,
-}: {
-  dailyTagline: string | null;
-  dailyResult: DailyCompletionResult | null;
-  isCompleted: boolean;
-}) {
-  const cardInner = (
-    <div
-      className={`relative overflow-hidden rounded-[14px] border transition-opacity ${
-        isCompleted ? "opacity-75" : ""
-      }`}
-      style={{
-        background: "#141210",
-        borderColor: isCompleted
-          ? "rgba(255,255,255,0.08)"
-          : "rgba(201,169,110,0.4)",
-      }}
-    >
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(circle at 30% 30%, rgba(201,169,110,0.16), transparent 65%)",
-        }}
-        aria-hidden
-      />
-
-      {dailyTagline && !isCompleted ? (
-        <div
-          className="relative hidden border-b px-5 py-5 md:block"
-          style={{ borderColor: "rgba(255,255,255,0.05)" }}
-        >
-          <p
-            className="text-[10px] uppercase tracking-[0.28em]"
-            style={{ color: "var(--gold)" }}
-          >
-            Today&apos;s Tagline
-          </p>
-          <blockquote
-            className="mt-3.5 text-[19px] leading-snug"
-            style={{
-              fontFamily: FONT_PLAYFAIR,
-              fontStyle: "italic",
-              color: "var(--foreground)",
-            }}
-          >
-            &ldquo;{dailyTagline}&rdquo;
-          </blockquote>
-        </div>
-      ) : null}
-
-      <div
-        className="relative flex items-center justify-between gap-4 px-5 py-4 md:py-5"
-        style={{ background: "#0F0E0D" }}
-      >
-        <div className="min-w-0">
-          <p
-            className="text-[10px] uppercase tracking-[0.28em] md:hidden"
-            style={{ color: isCompleted ? "var(--muted)" : "var(--gold)" }}
-          >
-            Daily Tagline
-          </p>
-          <p
-            className="mt-1 leading-tight md:mt-0"
-            style={{
-              fontFamily: FONT_PLAYFAIR,
-              fontWeight: 700,
-              fontSize: 22,
-              color: isCompleted ? "#9a968c" : "var(--foreground)",
-            }}
-          >
-            The Daily
-            <br className="md:hidden" />
-            <span className="hidden md:inline"> </span>
-            Tagline
-          </p>
-          {isCompleted && dailyResult ? (
-            <p className="mt-2 text-[13px]" style={{ color: "var(--muted)" }}>
-              {formatDailyResultSummary(dailyResult)}
-            </p>
-          ) : (
-            <p className="mt-1 text-[11px]" style={{ color: "#9a968c" }}>
-              Once a day. Five guesses.
-            </p>
-          )}
-        </div>
-
-        {!isCompleted ? (
-          <span
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg px-4 py-2.5 text-[13px] font-medium"
-            style={{ background: "var(--gold)", color: "#0D0D0D" }}
-          >
-            Play
-            <span aria-hidden>→</span>
-          </span>
-        ) : (
-          <span
-            className="shrink-0 text-[11px] uppercase tracking-[0.12em]"
-            style={{ color: "var(--muted)" }}
-          >
-            Done
-          </span>
-        )}
-      </div>
-    </div>
-  );
-
-  return (
-    <Link href="/play" className="block no-underline">
-      {cardInner}
-    </Link>
   );
 }
 
@@ -426,26 +319,6 @@ function ChallengeTile({
           </p>
         ) : null}
       </div>
-    </Link>
-  );
-}
-
-function SeeAllTile() {
-  return (
-    <Link
-      href="/challenges"
-      className="flex aspect-[5/4] flex-col items-center justify-center rounded-xl border border-dashed no-underline transition hover:opacity-90"
-      style={{
-        background: "linear-gradient(135deg, #1a1814 0%, #0f0e0c 100%)",
-        borderColor: "rgba(255,255,255,0.12)",
-      }}
-    >
-      <span className="text-xl leading-none" style={{ color: "var(--muted)" }} aria-hidden>
-        +
-      </span>
-      <span className="mt-1 text-[10px]" style={{ color: "var(--muted)" }}>
-        See all
-      </span>
     </Link>
   );
 }

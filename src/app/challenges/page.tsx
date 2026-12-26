@@ -1,13 +1,14 @@
-import Link from "next/link";
+import type { Metadata } from "next";
+import { getPublishedChallenges } from "@/actions/challenges";
+import { ChallengeLibraryScreen } from "@/components/challenge/ChallengeLibraryScreen";
 
-export default function ChallengesLibraryPage() {
-  return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6 text-center">
-      <p className="font-serif text-xl text-foreground">Challenges library coming soon</p>
-      <p className="mt-2 text-sm text-muted">Phase 6 will build the full catalog.</p>
-      <Link href="/" className="mt-6 text-sm text-gold hover:text-gold/90">
-        ← Back to portal
-      </Link>
-    </div>
-  );
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "More challenges — Taglines",
+};
+
+export default async function ChallengesPage() {
+  const challenges = await getPublishedChallenges();
+  return <ChallengeLibraryScreen challenges={challenges} />;
 }

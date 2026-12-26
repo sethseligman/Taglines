@@ -1,4 +1,5 @@
 import type { Movie } from "@/types/movie";
+import { safeShortTitle } from "@/lib/shortTitle";
 import type { DbMovie } from "@/types/database";
 
 /** TMDB image base URL; poster_path is appended (e.g. /kqjL17yufvn9OVLyXYpvtyrFfak.jpg). */
@@ -24,7 +25,7 @@ function buildPosterUrl(row: MovieRow): string | undefined {
 
 /**
  * Build game Movie from DB movie + taglines + aliases.
- * acceptedAnswers = [title, ...aliases]. Primary tagline = officialTagline, first other = alternateTagline.
+ * acceptedAnswers = [title, numbered short title if unambiguous, ...aliases]. Primary tagline = officialTagline, first other = alternateTagline.
  * Poster: prefer TMDB poster_path (build URL); fall back to poster_url if set.
  */
 export function movieFromDb(row: MovieRow): Movie {
@@ -32,7 +33,11 @@ export function movieFromDb(row: MovieRow): Movie {
   const others = row.taglines?.filter((t) => !t.is_primary) ?? [];
   const officialTagline = primary?.tagline_text ?? "";
   const alternateTagline = others[0]?.tagline_text;
-  const acceptedAnswers = [row.title, ...(row.aliases ?? [])].filter(Boolean);
+  const acceptedAnswers = [
+    row.title,
+    safeShortTitle(row.title),
+    ...(row.aliases ?? []),
+  ].filter((answer): answer is string => Boolean(answer));
   return {
     title: row.title,
     year: row.year,

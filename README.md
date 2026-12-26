@@ -21,10 +21,13 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Features
 
-- **Daily mode** — One movie per day from Supabase schedule (or local fallback). Streak and history in `localStorage`.
-- **Practice mode** — Random movie from Supabase or local sample set.
+- **Daily mode** — The home page. One movie per day from Supabase schedule (or local fallback). Streak and history in `localStorage`.
+- **More challenges** — `/challenges`, linked only from the menu: challenge sets, daily challenge pools and practice mode (random movie).
+- **Box Office Buff pop-up** — Shown after a player finishes the daily; hidden for 7 days once clicked or dismissed. Controlled by `BOX_OFFICE_BUFF_PROMO` (`on`/`off`, applied at build time): off in production unless set, on in previews and locally.
+- **Analytics events** (Vercel Web Analytics) — `daily_started`, `daily_finished`, `bob_promo_shown`, `bob_promo_clicked`, `bob_promo_dismissed`.
 - **Broad autocomplete catalog** — TMDB-derived local catalog powers suggestions through server-side search (client receives only top matches); guess validation still uses current playable answer logic.
-- **Answer normalization** — Ignores capitalization and punctuation; handles “Part I”/“Part 1” and leading “The”; accepts configured aliases.
+- **Title matching** — `src/lib/titleMatch.ts` reduces guess and answer to a key, so number style (3 / III / three), "Part" and "Vol.", accents, punctuation, spacing, `&` and a leading "The" don't matter. "Terminator 2" counts for "Terminator 2: Judgment Day" unless the short form is another film. Admin aliases still apply. Run `npm run check:titles` after changing it.
+- **Guess box** — Arrowing through or tapping a suggestion fills the box; only Enter or Guess submits it.
 - **Admin** — `/admin`: create/edit movies, taglines, accepted aliases, and daily schedule (password-protected via `ADMIN_SECRET`).
 - **Share** — Emoji-style results (e.g. 🎬 Taglines ✅ ❌ ❌ ✅).
 - **Opening beat** — At the start of each new puzzle session (daily or practice), the tagline stays in the usual layout while guess input, hints strip, and guess history are withheld for about 3.5 seconds, then they fade in together. This phase runs once per session key (not on every React update). Users with **prefers-reduced-motion** get the normal layout immediately with no timed delay.

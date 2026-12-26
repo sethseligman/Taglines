@@ -1,4 +1,5 @@
 import { normalizeForAutocompleteMatch } from "@/lib/answerNormalize";
+import { numberedShortTitle, titleKey } from "@/lib/titleMatch";
 import type { SuggestionCatalogItem } from "@/types/suggestion";
 
 /** Minimum characters before any suggestions appear (after normalization). */
@@ -9,6 +10,22 @@ const MAX_SUGGESTIONS = 5;
 
 /** Minimum score (0–100) to show a suggestion. Weak matches are excluded. */
 const MIN_SCORE_THRESHOLD = 60;
+
+/** The query is this title in another spelling ("Rocky 3" for "Rocky III"): always ranks first. */
+const SAME_TITLE_SCORE = 300;
+const SAME_SHORT_TITLE_SCORE = 250;
+
+const titleKeys = new Map<string, { full: string; short: string | null }>();
+
+function keysFor(title: string): { full: string; short: string | null } {
+  let keys = titleKeys.get(title);
+  if (!keys) {
+    const short = numberedShortTitle(title);
+    keys = { full: titleKey(title), short: short ? titleKey(short) : null };
+    titleKeys.set(title, keys);
+  }
+  return keys;
+}
 
 /** Generic words that should not trigger broad suggestions. */
 const BLOCKLIST = new Set(
@@ -108,12 +125,17 @@ export function getPrecisionSuggestions(
   if (norm.length < MIN_QUERY_LEN) return [];
   if (BLOCKLIST.has(norm)) return [];
 
+  const queryKey = titleKey(raw);
   const scored: ScoredMatch[] = [];
   for (const item of candidates) {
     const normTitle = normalizeForAutocompleteMatch(item.title);
     if (!normTitle) continue;
 
     let score = 0;
+
+    const keys = keysFor(item.title);
+    if (queryKey && keys.full === queryKey) score = SAME_TITLE_SCORE;
+    else if (queryKey && keys.short === queryKey) score = SAME_SHORT_TITLE_SCORE;
 
     if (norm === normTitle) {
       const titleWordCount = normTitle.split(" ").filter(Boolean).length;

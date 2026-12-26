@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "check:titles": "tsx scripts/checkTitleMatch.ts",
     "build:suggestions": "tsx scripts/buildSuggestionCatalog.ts",
     "load:hints": "tsx scripts/loadHints.ts"
   },

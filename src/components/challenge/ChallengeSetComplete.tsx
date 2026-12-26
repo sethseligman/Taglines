@@ -107,7 +107,7 @@ export function ChallengeSetComplete({
               className="inline-flex w-full max-w-xs items-center justify-center rounded-xl px-6 py-3.5 text-sm font-medium no-underline transition hover:opacity-95"
               style={{ background: "var(--gold)", color: "#0D0D0D", fontFamily: FONT_DM }}
             >
-              Back to portal
+              Back to today&apos;s tagline
             </Link>
             <Link
               href="/challenges"

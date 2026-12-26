@@ -102,7 +102,7 @@ export function ChallengeRunFailed({
               className="text-sm text-muted no-underline transition hover:text-foreground/80"
               style={{ fontFamily: FONT_DM }}
             >
-              Back to portal
+              Back to today&apos;s tagline
             </Link>
           </div>
         </div>

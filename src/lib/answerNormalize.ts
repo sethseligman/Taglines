@@ -1,3 +1,5 @@
+import { titleKey } from "@/lib/titleMatch";
+
 /**
  * Normalize user guess and accepted answers for comparison.
  * - Ignore capitalization
@@ -66,19 +68,19 @@ export function normalizeForComparison(value: string): string {
 
 /**
  * Check if a user guess matches any of the accepted answers (or the title).
- * Uses full normalization on both sides.
+ * Spelling variants (Rocky 3 / Rocky III) are handled by titleKey.
  */
 export function isGuessCorrect(
   guess: string,
   acceptedAnswers: string[],
   canonicalTitle?: string
 ): boolean {
-  const normalizedGuess = normalizeForComparison(guess);
-  if (!normalizedGuess) return false;
+  const guessKey = titleKey(guess);
+  if (!guessKey) return false;
   const toCheck = canonicalTitle
     ? [canonicalTitle, ...acceptedAnswers]
     : acceptedAnswers;
-  return toCheck.some((a) => normalizeForComparison(a) === normalizedGuess);
+  return toCheck.some((a) => titleKey(a) === guessKey);
 }
 
 /**
