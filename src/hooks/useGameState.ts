@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Movie } from "@/types/movie";
 import { MAX_GUESSES } from "@/types/movie";
 import type { HintLevel } from "@/types/movie";
-import { getDidYouMean, isGuessCorrect, normalizeForComparison } from "@/lib/answerNormalize";
+import { getDidYouMean, isGuessCorrect } from "@/lib/answerNormalize";
+import { titleKey } from "@/lib/titleMatch";
 import {
   appendStoredResult,
   getDailyCompletionResult,
@@ -192,8 +193,7 @@ export function useGameState(
         if (prev.status !== "playing") return prev;
         if (
           prev.guessHistory.some(
-            (existingGuess) =>
-              normalizeForComparison(existingGuess) === normalizeForComparison(guess)
+            (existingGuess) => existingGuess !== "" && titleKey(existingGuess) === titleKey(guess)
           )
         ) {
           duplicated = true;
