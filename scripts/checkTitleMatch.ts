@@ -2,13 +2,49 @@
 import suggestionCatalog from "../src/data/suggestionCatalog.json";
 import { isGuessCorrect } from "../src/lib/answerNormalize";
 import { getPrecisionSuggestions } from "../src/lib/autocompleteMatch";
-import { safeShortTitle } from "../src/lib/shortTitle";
+import { confusableTitles, otherNames } from "../src/lib/otherNames";
 import { titleKey } from "../src/lib/titleMatch";
 
-const accepts = (guess: string, title: string) =>
-  isGuessCorrect(guess, [safeShortTitle(title) ?? title], title);
+const films = suggestionCatalog.items as { title: string; year: number }[];
+
+function answersFor(title: string, year: number) {
+  const names = [title, ...otherNames(title, year)];
+  return { names, confusable: confusableTitles(names) };
+}
+
+/** Same call as the game. For titles shared by remakes, any of the films may accept the guess. */
+function accepts(guess: string, title: string): boolean {
+  const versions = films.filter((f) => f.title === title);
+  if (versions.length === 0) versions.push({ title, year: 0 });
+  return versions.some((f) => {
+    const { names, confusable } = answersFor(f.title, f.year);
+    return isGuessCorrect(guess, names, title, confusable);
+  });
+}
 
 const SAME: [string, string][] = [
+  ["Three men and a baby", "Three Men and a Baby"],
+  ["three men and baby", "Three Men and a Baby"],
+  ["three men a baby", "Three Men and a Baby"],
+  ["3 men and a baby", "Three Men and a Baby"],
+  ["Inglorious Basterds", "Inglourious Basterds"],
+  ["Inglorious Bastards", "Inglourious Basterds"],
+  ["Borat", "Borat: Cultural Learnings of America for Make Benefit Glorious Nation of Kazakhstan"],
+  ["Dr Strangelove", "Dr. Strangelove or: How I Learned to Stop Worrying and Love the Bomb"],
+  ["Birdman", "Birdman or (The Unexpected Virtue of Ignorance)"],
+  ["Fury Road", "Mad Max: Fury Road"],
+  ["The Road Warrior", "Mad Max 2"],
+  ["The Phantom Menace", "Star Wars: Episode I - The Phantom Menace"],
+  ["A New Hope", "Star Wars"],
+  ["Empire Strikes Back", "The Empire Strikes Back"],
+  ["Pirates of the Caribbean", "Pirates of the Caribbean: The Curse of the Black Pearl"],
+  ["Anchorman", "Anchorman: The Legend of Ron Burgundy"],
+  ["Christmas Vacation", "National Lampoon's Christmas Vacation"],
+  ["Friday the Thirteenth", "Friday the 13th"],
+  ["101 Dalmatians", "One Hundred and One Dalmatians"],
+  ["Shawshank Redemtion", "The Shawshank Redemption"],
+  ["Silence of Lambs", "The Silence of the Lambs"],
+  ["Ratatoullie", "Ratatouille"],
   ["Rocky 3", "Rocky III"],
   ["rocky three", "Rocky III"],
   ["Rocky V", "Rocky 5"],
@@ -36,6 +72,15 @@ const SAME: [string, string][] = [
   ["AXL", "A-X-L"],
 ];
 const DIFFERENT: [string, string][] = [
+  ["Alien", "Aliens"],
+  ["Aliens", "Alien"],
+  ["Fast & Furious", "The Fast and the Furious"],
+  ["Mad Max", "Mad Max: Fury Road"],
+  ["Pirates of the Caribbean", "Pirates of the Caribbean: Dead Man's Chest"],
+  ["Star Wars", "Star Wars: Episode I - The Phantom Menace"],
+  ["Night Hunter", "The Night of the Hunter"],
+  ["21 Jump Street", "22 Jump Street"],
+  ["Heart", "Heat"],
   ["Rocky", "Rocky III"],
   ["Rocky 2", "Rocky III"],
   ["Rocky 4", "Rocky III"],
@@ -58,28 +103,41 @@ const fail = (message: string) => {
 for (const [guess, title] of SAME) if (!accepts(guess, title)) fail(`"${guess}" should match "${title}"`);
 for (const [guess, title] of DIFFERENT) if (accepts(guess, title)) fail(`"${guess}" must not match "${title}"`);
 
-const titles = [...new Set(suggestionCatalog.items.map((m) => m.title))];
+const titles = [...new Set(films.map((f) => f.title))];
 const byKey = new Map<string, string[]>();
-let shortForms = 0;
 for (const title of titles) {
   const key = titleKey(title);
   if (!key) fail(`"${title}" has no key`);
   byKey.set(key, [...(byKey.get(key) ?? []), title]);
 }
-for (const title of titles) {
-  const short = safeShortTitle(title);
-  if (!short) continue;
-  shortForms++;
-  const clash = (byKey.get(titleKey(short)) ?? []).find((t) => titleKey(t) !== titleKey(title));
-  if (clash) fail(`short form "${short}" of "${title}" is also "${clash}"`);
+
+// No film may accept another film's exact title. confusableTitles holds every title in typo range.
+let extraNames = 0;
+for (const { title, year } of films) {
+  const { names, confusable } = answersFor(title, year);
+  extraNames += names.length - 1;
+  for (const name of names) {
+    const clash = (byKey.get(titleKey(name)) ?? []).find((t) => titleKey(t) !== titleKey(title));
+    if (clash) fail(`"${name}" for "${title}" is also "${clash}"`);
+  }
+  for (const other of confusable) {
+    if (isGuessCorrect(other, names, title, confusable)) fail(`"${title}" accepts "${other}"`);
+  }
 }
 const shared = [...byKey.values()].filter((group) => group.length > 1);
-console.log(`${titles.length} titles, ${shortForms} numbered short forms`);
+console.log(`${titles.length} titles, ${extraNames} other names`);
 console.log("Different spellings treated as one title (review these):");
 for (const group of shared) console.log(`  ${group.join(" = ")}`);
 
-const top = getPrecisionSuggestions("Rocky 3", suggestionCatalog.items)[0]?.title;
-if (top !== "Rocky III") fail(`"Rocky 3" suggests "${top}" first`);
+for (const [query, expected] of [
+  ["Rocky 3", "Rocky III"],
+  ["three men and baby", "Three Men and a Baby"],
+  ["the road warrior", "Mad Max 2"],
+  ["inglorious basterds", "Inglourious Basterds"],
+]) {
+  const top = getPrecisionSuggestions(query!, suggestionCatalog.items)[0]?.title;
+  if (top !== expected) fail(`"${query}" suggests "${top}" first, not "${expected}"`);
+}
 
 if (failures > 0) process.exit(1);
 console.log("All title checks passed.");

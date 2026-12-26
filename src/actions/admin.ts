@@ -2,6 +2,7 @@
 
 import type { DbMovie, DbTagline, DbAcceptedAlias, DbDailySchedule } from "@/types/database";
 import { createServiceClient } from "@/lib/supabase/server";
+import { refreshCachedDailies } from "@/lib/dailyMovie";
 import { isAdmin } from "@/lib/adminAuth";
 
 async function requireAdmin() {
@@ -40,14 +41,18 @@ export async function adminUpdateMovie(
   await requireAdmin();
   const supabase = createServiceClient();
   const { error } = await supabase.from("movies").update(payload).eq("id", id);
-  return error ? { error: error.message } : {};
+  if (error) return { error: error.message };
+  refreshCachedDailies();
+  return {};
 }
 
 export async function adminDeleteMovie(id: string): Promise<{ error?: string }> {
   await requireAdmin();
   const supabase = createServiceClient();
   const { error } = await supabase.from("movies").delete().eq("id", id);
-  return error ? { error: error.message } : {};
+  if (error) return { error: error.message };
+  refreshCachedDailies();
+  return {};
 }
 
 export async function adminSetTaglines(movieId: string, taglines: { tagline_text: string; is_primary: boolean }[]): Promise<{ error?: string }> {
@@ -59,6 +64,7 @@ export async function adminSetTaglines(movieId: string, taglines: { tagline_text
     const { error } = await supabase.from("taglines").insert(rows);
     if (error) return { error: error.message };
   }
+  refreshCachedDailies();
   return {};
 }
 
@@ -72,6 +78,7 @@ export async function adminSetAliases(movieId: string, aliases: string[]): Promi
     const { error } = await supabase.from("accepted_aliases").insert(rows);
     if (error) return { error: error.message };
   }
+  refreshCachedDailies();
   return {};
 }
 
@@ -86,12 +93,16 @@ export async function adminSetDailyMovie(scheduledDate: string, movieId: string)
     { scheduled_date: scheduledDate, movie_id: movieId },
     { onConflict: "scheduled_date" }
   );
-  return error ? { error: error.message } : {};
+  if (error) return { error: error.message };
+  refreshCachedDailies(scheduledDate);
+  return {};
 }
 
 export async function adminRemoveDailyMovie(scheduledDate: string): Promise<{ error?: string }> {
   await requireAdmin();
   const supabase = createServiceClient();
   const { error } = await supabase.from("daily_schedule").delete().eq("scheduled_date", scheduledDate);
-  return error ? { error: error.message } : {};
+  if (error) return { error: error.message };
+  refreshCachedDailies(scheduledDate);
+  return {};
 }

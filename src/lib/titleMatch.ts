@@ -16,6 +16,12 @@ const ROMAN_NUMERALS = [
   "", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x",
   "xi", "xii", "xiii", "xiv", "xv", "xvi", "xvii", "xviii", "xix", "xx",
 ];
+const ORDINAL_WORDS: Record<string, number> = {
+  first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9,
+  tenth: 10, eleventh: 11, twelfth: 12, thirteenth: 13,
+};
+/** Words people leave out: "Three Men and Baby". */
+const SMALL_WORDS = new Set(["a", "an", "the", "and", "of"]);
 /** Words that only introduce a sequel number: "The Godfather Part II" is also "Godfather 2". */
 const SEQUEL_MARKERS = new Set(["part", "pt", "volume", "vol", "chapter", "episode"]);
 const SAME_WORD: Record<string, string> = {
@@ -52,12 +58,38 @@ function romanValue(tokens: string[], i: number): number | null {
   return value;
 }
 
-/** Comparison key for a title. Empty when there is nothing to compare. */
-export function titleKey(title: string): string {
+/** "101" for "one hundred and one", starting at the word before "hundred". */
+function hundredsAt(tokens: string[], i: number): { value: number; length: number } | null {
+  const hundreds = tokens[i] === "a" ? 1 : NUMBER_WORDS[tokens[i]!];
+  if (hundreds === undefined || tokens[i + 1] !== "hundred") return null;
+  const unitAt = tokens[i + 2] === "and" ? i + 3 : i + 2;
+  const unit = NUMBER_WORDS[tokens[unitAt] ?? ""];
+  return unit === undefined
+    ? { value: hundreds * 100, length: 2 }
+    : { value: hundreds * 100 + unit, length: unitAt + 1 - i };
+}
+
+function dropSmallWords(tokens: string[]): string[] {
+  const kept = tokens.filter((token) => !SMALL_WORDS.has(token));
+  return kept.length > 0 ? kept : tokens;
+}
+
+function numberTokens(title: string): string[] {
   const tokens = toTokens(title ?? "");
   const numbered: string[] = [];
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i]!;
+    const hundreds = hundredsAt(tokens, i);
+    if (hundreds) {
+      numbered.push(String(hundreds.value));
+      i += hundreds.length - 1;
+      continue;
+    }
+    const ordinal = ORDINAL_WORDS[token] ?? Number(/^(\d+)(?:st|nd|rd|th)$/.exec(token)?.[1] ?? NaN);
+    if (!Number.isNaN(ordinal)) {
+      numbered.push(`${ordinal}th`);
+      continue;
+    }
     const tens = TENS_WORDS[token];
     if (tens !== undefined) {
       const unit = NUMBER_WORDS[tokens[i + 1] ?? ""];
@@ -71,13 +103,24 @@ export function titleKey(title: string): string {
     }
     numbered.push(String(NUMBER_WORDS[token] ?? romanValue(tokens, i) ?? token));
   }
-  return numbered
-    .filter((token, i) => {
-      const introducesNumber =
-        i > 0 && SEQUEL_MARKERS.has(token) && /^\d+$/.test(numbered[i + 1] ?? "");
-      return !introducesNumber;
-    })
-    .join("");
+  return numbered.filter((token, i) => {
+    const introducesNumber =
+      i > 0 && SEQUEL_MARKERS.has(token) && /^\d+$/.test(numbered[i + 1] ?? "");
+    return !introducesNumber;
+  });
+}
+
+/** Comparison key for a title. Empty when there is nothing to compare. */
+export function titleKey(title: string): string {
+  return numberTokens(title).join("");
+}
+
+/**
+ * titleKey without a/an/the/and/of. Different films can share it ("Fast & Furious" and "The Fast
+ * and the Furious"), so check it against the films it could be confused with.
+ */
+export function looseTitleKey(title: string): string {
+  return dropSmallWords(numberTokens(title)).join("");
 }
 
 /**
@@ -92,4 +135,9 @@ export function numberedShortTitle(title: string): string | null {
     if (/\d$/.test(titleKey(base))) return base;
   }
   return null;
+}
+
+/** Lookup key for a film in alternateTitles.json. */
+export function alternateTitlesKey(title: string, year: number): string {
+  return `${titleKey(title)}::${year}`;
 }

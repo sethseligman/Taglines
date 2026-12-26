@@ -21,6 +21,7 @@ import { FONT_DM, FONT_PLAYFAIR } from "@/lib/fontStacks";
 import { useGameShell } from "@/lib/gameShellContext";
 import { getHintBodyForLevel } from "@/lib/hintContent";
 import { narratorResultLine } from "@/lib/narratorResult";
+import { fetchCachedDaily } from "@/lib/dailyPreload";
 import { trackEvent } from "@/lib/analytics";
 import { buildShareText, copyShareToClipboard } from "@/lib/share";
 import { SLAM_THINK_MS } from "@/lib/slamEntrance";
@@ -176,7 +177,8 @@ export function GameScreen({ mode }: GameScreenProps) {
     setLoading(true);
     setDailyFailed(false);
     const load = (retry = false) => {
-      getDailyMovie(dateKeyForDaily)
+      fetchCachedDaily(dateKeyForDaily)
+        .then((cached) => cached ?? getDailyMovie(dateKeyForDaily))
         .then((result) => {
           if (cancelled) return;
           if (result) {
@@ -206,6 +208,7 @@ export function GameScreen({ mode }: GameScreenProps) {
 
   // Load initial practice movie
   useEffect(() => {
+    if (mode !== "practice") return;
     let cancelled = false;
     getRandomPracticeMovie().then((m) => {
       if (cancelled) return;
@@ -214,7 +217,7 @@ export function GameScreen({ mode }: GameScreenProps) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [mode]);
 
   const { movie, dateKey, isDaily } = useMemo(() => {
     if (mode === "daily") {
@@ -292,14 +295,14 @@ export function GameScreen({ mode }: GameScreenProps) {
   useEffect(() => {
     if (introPhase !== "lightsDown") return;
     introPhaseStartedAtRef.current = Date.now();
-    const id = window.setTimeout(() => setIntroPhase("taglineReveal"), 800);
+    const id = window.setTimeout(() => setIntroPhase("taglineReveal"), 150);
     return () => clearTimeout(id);
   }, [introPhase]);
 
   useEffect(() => {
     if (introPhase !== "taglineReveal") return;
     introPhaseStartedAtRef.current = Date.now();
-    const id = window.setTimeout(() => setIntroPhase("ready"), 2800);
+    const id = window.setTimeout(() => setIntroPhase("ready"), 1000);
     return () => clearTimeout(id);
   }, [introPhase]);
 
@@ -821,20 +824,21 @@ export function GameScreen({ mode }: GameScreenProps) {
 
   if ((loading && mode === "daily") || practiceLoading) {
     return (
-      <div className="flex min-h-screen flex-col items-center bg-background px-4 py-8">
-        <div className="mb-10 w-full max-w-lg">
-          <div className="h-9 w-32 rounded bg-white/10 animate-pulse" />
-          <div className="mt-4 h-4 w-64 rounded bg-white/5 animate-pulse" />
-        </div>
-        <div className="w-full max-w-lg space-y-4">
-          <div className="rounded-xl border border-white/10 bg-surface px-6 py-8">
-            <div className="mb-2 h-3 w-20 rounded bg-white/10 animate-pulse" />
-            <div className="h-5 w-full rounded bg-white/5 animate-pulse" />
-            <div className="mt-2 h-4 w-full max-w-[80%] rounded bg-white/5 animate-pulse" />
-          </div>
-          <div className="h-14 rounded-xl bg-white/5 animate-pulse" />
-          <div className="h-14 rounded-xl bg-gold/20 animate-pulse" />
-        </div>
+      <div className="flex min-h-[70vh] items-center justify-center bg-background" role="status">
+        <span className="sr-only">Loading</span>
+        {/* Only shows when loading is slow enough to need a sign of life. */}
+        <div className="h-px w-6 bg-gold/60" style={{ animation: "loadingRule 1.6s ease-in-out 700ms infinite both" }} />
+        <style jsx>{`
+          @keyframes loadingRule {
+            0%,
+            100% {
+              opacity: 0;
+            }
+            50% {
+              opacity: 1;
+            }
+          }
+        `}</style>
       </div>
     );
   }

@@ -1,5 +1,5 @@
 import type { Movie } from "@/types/movie";
-import { safeShortTitle } from "@/lib/shortTitle";
+import { confusableTitles, otherNames } from "@/lib/otherNames";
 import type { DbMovie } from "@/types/database";
 
 /** TMDB image base URL; poster_path is appended (e.g. /kqjL17yufvn9OVLyXYpvtyrFfak.jpg). */
@@ -25,7 +25,7 @@ function buildPosterUrl(row: MovieRow): string | undefined {
 
 /**
  * Build game Movie from DB movie + taglines + aliases.
- * acceptedAnswers = [title, numbered short title if unambiguous, ...aliases]. Primary tagline = officialTagline, first other = alternateTagline.
+ * acceptedAnswers = [title, ...other names of the film, ...aliases]. Primary tagline = officialTagline, first other = alternateTagline.
  * Poster: prefer TMDB poster_path (build URL); fall back to poster_url if set.
  */
 export function movieFromDb(row: MovieRow): Movie {
@@ -33,11 +33,7 @@ export function movieFromDb(row: MovieRow): Movie {
   const others = row.taglines?.filter((t) => !t.is_primary) ?? [];
   const officialTagline = primary?.tagline_text ?? "";
   const alternateTagline = others[0]?.tagline_text;
-  const acceptedAnswers = [
-    row.title,
-    safeShortTitle(row.title),
-    ...(row.aliases ?? []),
-  ].filter((answer): answer is string => Boolean(answer));
+  const acceptedAnswers = [row.title, ...otherNames(row.title, row.year), ...(row.aliases ?? [])];
   return {
     title: row.title,
     year: row.year,
@@ -51,6 +47,7 @@ export function movieFromDb(row: MovieRow): Movie {
     castHint: row.cast_hint,
     plotHint: row.plot_hint,
     acceptedAnswers,
+    confusableTitles: confusableTitles(acceptedAnswers),
     posterUrl: buildPosterUrl(row),
   };
 }
