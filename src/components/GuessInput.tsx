@@ -6,6 +6,12 @@ import { normalizeForAutocompleteMatch } from "@/lib/answerNormalize";
 import { titleKey } from "@/lib/titleMatch";
 import type { SuggestionCatalogItem } from "@/types/suggestion";
 
+const LIST_MAX_HEIGHT_PX = 256;
+/** About two and a half suggestions, so it is clear the list scrolls. */
+const LIST_MIN_HEIGHT_PX = 120;
+/** Finger movement still counted as a tap. */
+const TAP_SLOP_PX = 10;
+
 interface GuessInputProps {
   onSubmit: (value: string) => void;
   /** Fires on every input change (for parent idle timers, etc.). */
@@ -49,6 +55,7 @@ export function GuessInput({
   const [highlightIndex, setHighlightIndex] = useState(-1);
   const [filtered, setFiltered] = useState<SuggestionCatalogItem[]>([]);
   const [showDuplicateFeedback, setShowDuplicateFeedback] = useState(false);
+  const [listMaxHeight, setListMaxHeight] = useState(LIST_MAX_HEIGHT_PX);
   const [shakeActive, setShakeActive] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -124,12 +131,11 @@ export function GuessInput({
     finishSubmit(shownValue);
   }, [shownValue, finishSubmit]);
 
-  /** Put a suggestion in the box without spending a guess. */
+  /** Put a suggestion in the box without spending a guess. Focus is left alone: a closed phone keyboard stays closed. */
   const fillWith = useCallback((title: string) => {
     setValue(title);
     setOpen(false);
     setHighlightIndex(-1);
-    inputRef.current?.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
@@ -270,19 +276,65 @@ export function GuessInput({
 
   useEffect(() => {
     if (!open) return;
+    let tap: { x: number; y: number; hadKeyboard: boolean } | null = null;
+    const isOutside = (e: PointerEvent) => !containerRef.current?.contains(e.target as Node | null);
+    const close = () => {
+      // Keep the suggestion on show, so tapping Guess submits what the player sees.
+      setValue(shownValue);
+      setOpen(false);
+      onLayoutBreathingChange?.(true);
+    };
     const handlePointerDown = (e: PointerEvent) => {
-      const target = e.target as Node | null;
-      if (!target) return;
-      if (!containerRef.current?.contains(target)) {
-        // Keep the suggestion on show, so tapping Guess submits what the player sees.
-        setValue(shownValue);
-        setOpen(false);
-        onLayoutBreathingChange?.(true);
+      tap = null;
+      if (!isOutside(e)) return;
+      const onControl = (e.target as Element | null)?.closest?.("button, a, input");
+      if (e.pointerType !== "touch" || !showDropdown || onControl) {
+        close();
+        return;
       }
+      tap = {
+        x: e.clientX,
+        y: e.clientY,
+        hadKeyboard: document.activeElement === inputRef.current,
+      };
+    };
+    // On touch, the first tap outside only drops the keyboard, so the list it covered can be
+    // scrolled. The next tap closes the list. Dragging the page does neither.
+    const handlePointerUp = (e: PointerEvent) => {
+      const started = tap;
+      tap = null;
+      if (!started || Math.hypot(e.clientX - started.x, e.clientY - started.y) > TAP_SLOP_PX) return;
+      if (started.hadKeyboard) inputRef.current?.blur();
+      else close();
     };
     window.addEventListener("pointerdown", handlePointerDown);
-    return () => window.removeEventListener("pointerdown", handlePointerDown);
-  }, [open, shownValue, onLayoutBreathingChange]);
+    window.addEventListener("pointerup", handlePointerUp);
+    return () => {
+      window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("pointerup", handlePointerUp);
+    };
+  }, [open, showDropdown, shownValue, onLayoutBreathingChange]);
+
+  // Fit the list above the phone keyboard; it grows back when the keyboard closes.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!showDropdown || !viewport) return;
+    const fit = () => {
+      const input = inputRef.current;
+      if (!input) return;
+      const room = viewport.offsetTop + viewport.height - input.getBoundingClientRect().bottom - 12;
+      setListMaxHeight(Math.round(Math.min(LIST_MAX_HEIGHT_PX, Math.max(LIST_MIN_HEIGHT_PX, room))));
+    };
+    fit();
+    viewport.addEventListener("resize", fit);
+    viewport.addEventListener("scroll", fit);
+    window.addEventListener("scroll", fit, true);
+    return () => {
+      viewport.removeEventListener("resize", fit);
+      viewport.removeEventListener("scroll", fit);
+      window.removeEventListener("scroll", fit, true);
+    };
+  }, [showDropdown]);
 
   const inputClassName = submitInline
     ? "w-full rounded-xl border border-white/15 bg-surface px-4 py-3 text-base text-foreground outline-none transition-[border-color,box-shadow] duration-150 ease-out focus:border-gold/50 focus:ring-2 focus:ring-gold/20 disabled:opacity-50"
@@ -329,7 +381,8 @@ export function GuessInput({
           id="guess-suggestions"
           ref={listRef}
           role="listbox"
-          className="absolute top-full left-0 right-0 z-10 mt-1 max-h-64 overflow-auto rounded-xl border border-white/15 bg-surface py-2 backdrop-blur-sm touch-pan-y"
+          className="absolute top-full left-0 right-0 z-10 mt-1 overflow-auto overscroll-contain rounded-xl border border-white/15 bg-surface py-2 backdrop-blur-sm touch-pan-y"
+          style={{ maxHeight: listMaxHeight }}
         >
           {filtered.map((item, i) => (
             <li

@@ -11,7 +11,14 @@ export interface Movie {
   castHint: string;
   plotHint: string;
   acceptedAnswers: string[];
+  /** Other films with nearly the same name; a guess closer to one of these is wrong. */
+  confusableTitles?: string[];
   posterUrl?: string | null;
+}
+
+export interface DailyPayload {
+  movie: Movie;
+  dateKey: string;
 }
 
 export type HintLevel = 0 | 1 | 2 | 3 | 4;

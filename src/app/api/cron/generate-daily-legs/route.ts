@@ -29,6 +29,9 @@ export async function GET(request: NextRequest) {
       targetDate: getTodayDateKey(),
     });
 
+    // Cache the day that is starting, so its first player doesn't wait for the database.
+    await fetch(`https://www.taglines.app/api/daily/${getTodayDateKey()}`).catch(() => null);
+
     const errorCount = tomorrow.errorCount + today.errorCount;
 
     return NextResponse.json({

@@ -1,4 +1,4 @@
-import { titleKey } from "@/lib/titleMatch";
+import { looseTitleKey, titleKey } from "@/lib/titleMatch";
 
 /**
  * Normalize user guess and accepted answers for comparison.
@@ -66,21 +66,47 @@ export function normalizeForComparison(value: string): string {
   return normalizePartSuffix(step1);
 }
 
+/** Spelling mistakes allowed in a guess. Short titles get none: "Heat" is not "Heart". */
+export function typoTolerance(key: string): number {
+  if (key.length < 6) return 0;
+  return key.length < 10 ? 1 : 2;
+}
+
+const digitsOf = (key: string) => key.replace(/\D+/g, " ").trim();
+
 /**
  * Check if a user guess matches any of the accepted answers (or the title).
- * Spelling variants (Rocky 3 / Rocky III) are handled by titleKey.
+ * Spelling variants (Rocky 3 / Rocky III) are handled by titleKey. A missing small word or a typo
+ * also counts, unless the guess is at least as close to another film (confusableTitles).
  */
 export function isGuessCorrect(
   guess: string,
   acceptedAnswers: string[],
-  canonicalTitle?: string
+  canonicalTitle?: string,
+  confusableTitles: string[] = []
 ): boolean {
   const guessKey = titleKey(guess);
   if (!guessKey) return false;
-  const toCheck = canonicalTitle
-    ? [canonicalTitle, ...acceptedAnswers]
-    : acceptedAnswers;
-  return toCheck.some((a) => titleKey(a) === guessKey);
+  const answers = canonicalTitle ? [canonicalTitle, ...acceptedAnswers] : acceptedAnswers;
+  const answerKeys = answers.map(titleKey);
+  if (answerKeys.includes(guessKey)) return true;
+
+  const otherKeys = confusableTitles.map(titleKey);
+  if (otherKeys.includes(guessKey)) return false;
+
+  const guessLoose = looseTitleKey(guess);
+  if (answers.some((a) => looseTitleKey(a) === guessLoose)) return true;
+  if (confusableTitles.some((t) => looseTitleKey(t) === guessLoose)) return false;
+
+  const distances = answerKeys
+    .filter((key) => digitsOf(key) === digitsOf(guessKey))
+    .filter((key) => Math.abs(key.length - guessKey.length) <= typoTolerance(key))
+    .map((key) => ({ distance: simpleEditDistance(guessKey, key), allowed: typoTolerance(key) }))
+    .filter(({ distance, allowed }) => distance <= allowed)
+    .map(({ distance }) => distance);
+  if (distances.length === 0) return false;
+  const nearest = Math.min(...distances);
+  return otherKeys.every((key) => simpleEditDistance(guessKey, key) > nearest);
 }
 
 /**
@@ -122,23 +148,15 @@ export function getDidYouMean(
   return best;
 }
 
-function simpleEditDistance(a: string, b: string): number {
-  const m = a.length;
-  const n = b.length;
-  const dp: number[][] = Array(m + 1)
-    .fill(null)
-    .map(() => Array(n + 1).fill(0));
-  for (let i = 0; i <= m; i++) dp[i]![0] = i;
-  for (let j = 0; j <= n; j++) dp[0]![j] = j;
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
+export function simpleEditDistance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      dp[i]![j] = Math.min(
-        dp[i - 1]![j]! + 1,
-        dp[i]![j - 1]! + 1,
-        dp[i - 1]![j - 1]! + cost
-      );
+      current.push(Math.min(previous[j]! + 1, current[j - 1]! + 1, previous[j - 1]! + cost));
     }
+    previous = current;
   }
-  return dp[m]![n]!;
+  return previous[b.length]!;
 }

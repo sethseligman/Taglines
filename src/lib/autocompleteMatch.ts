@@ -1,5 +1,6 @@
 import { normalizeForAutocompleteMatch } from "@/lib/answerNormalize";
-import { numberedShortTitle, titleKey } from "@/lib/titleMatch";
+import { otherNames } from "@/lib/otherNames";
+import { looseTitleKey, titleKey } from "@/lib/titleMatch";
 import type { SuggestionCatalogItem } from "@/types/suggestion";
 
 /** Minimum characters before any suggestions appear (after normalization). */
@@ -13,16 +14,32 @@ const MIN_SCORE_THRESHOLD = 60;
 
 /** The query is this title in another spelling ("Rocky 3" for "Rocky III"): always ranks first. */
 const SAME_TITLE_SCORE = 300;
-const SAME_SHORT_TITLE_SCORE = 250;
+/** The query is another name of this film ("The Road Warrior" for "Mad Max 2"). */
+const OTHER_NAME_SCORE = 250;
+/** The query only leaves out small words ("Three Men and Baby"). */
+const LOOSE_TITLE_SCORE = 240;
+/** The query starts a name of this film in another spelling ("3 men" for "Three Men and a Baby"). */
+const NAME_PREFIX_SCORE = 100;
+const MIN_NAME_PREFIX_LEN = 4;
 
-const titleKeys = new Map<string, { full: string; short: string | null }>();
+interface TitleKeys {
+  full: string;
+  loose: string;
+  others: string[];
+}
 
-function keysFor(title: string): { full: string; short: string | null } {
-  let keys = titleKeys.get(title);
+const titleKeys = new Map<string, TitleKeys>();
+
+function keysFor({ title, year }: SuggestionCatalogItem): TitleKeys {
+  const id = `${title}::${year}`;
+  let keys = titleKeys.get(id);
   if (!keys) {
-    const short = numberedShortTitle(title);
-    keys = { full: titleKey(title), short: short ? titleKey(short) : null };
-    titleKeys.set(title, keys);
+    keys = {
+      full: titleKey(title),
+      loose: looseTitleKey(title),
+      others: otherNames(title, year).map(titleKey),
+    };
+    titleKeys.set(id, keys);
   }
   return keys;
 }
@@ -126,6 +143,7 @@ export function getPrecisionSuggestions(
   if (BLOCKLIST.has(norm)) return [];
 
   const queryKey = titleKey(raw);
+  const looseQueryKey = looseTitleKey(raw);
   const scored: ScoredMatch[] = [];
   for (const item of candidates) {
     const normTitle = normalizeForAutocompleteMatch(item.title);
@@ -133,9 +151,18 @@ export function getPrecisionSuggestions(
 
     let score = 0;
 
-    const keys = keysFor(item.title);
-    if (queryKey && keys.full === queryKey) score = SAME_TITLE_SCORE;
-    else if (queryKey && keys.short === queryKey) score = SAME_SHORT_TITLE_SCORE;
+    const keys = keysFor(item);
+    if (queryKey) {
+      if (keys.full === queryKey) score = SAME_TITLE_SCORE;
+      else if (keys.others.includes(queryKey)) score = OTHER_NAME_SCORE;
+      else if (keys.loose === looseQueryKey) score = LOOSE_TITLE_SCORE;
+      else if (
+        queryKey.length >= MIN_NAME_PREFIX_LEN &&
+        [keys.full, ...keys.others].some((name) => name.startsWith(queryKey))
+      ) {
+        score = NAME_PREFIX_SCORE;
+      }
+    }
 
     if (norm === normTitle) {
       const titleWordCount = normTitle.split(" ").filter(Boolean).length;

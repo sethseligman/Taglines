@@ -83,6 +83,11 @@ function isUsableMovie(m: TmdbMovie): boolean {
   return true;
 }
 
+/** Titles the game shows differently from TMDB, by TMDB id. */
+const TITLE_OVERRIDES: Record<number, string> = {
+  12154: "Three Men and a Baby",
+};
+
 function dedupeKey(item: SuggestionCatalogItem): string {
   return `${item.normalizedTitle}::${item.year}`;
 }
@@ -134,7 +139,7 @@ async function main(): Promise<void> {
       if (!isUsableMovie(m)) continue;
       if (!m.id || byTmdbId.has(m.id)) continue;
 
-      const title = m.title!.trim();
+      const title = TITLE_OVERRIDES[m.id] ?? m.title!.trim();
       const normalizedTitle = normalizeForComparison(title);
       if (!normalizedTitle) continue;
 

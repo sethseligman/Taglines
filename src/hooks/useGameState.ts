@@ -42,7 +42,7 @@ interface DailyProgressState {
 }
 
 function isCorrectGuess(guess: string, movie: Movie): boolean {
-  return isGuessCorrect(guess, movie.acceptedAnswers, movie.title);
+  return isGuessCorrect(guess, movie.acceptedAnswers, movie.title, movie.confusableTitles);
 }
 
 export function useGameState(

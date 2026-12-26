@@ -7,8 +7,10 @@ import type { DbMovie, DbDailySchedule } from "@/types/database";
 import type { SuggestionCatalogItem } from "@/types/suggestion";
 import { logDailyFallback, logPracticeFallback } from "@/lib/debug";
 import { createClient } from "@/lib/supabase/server";
+import { fetchMovieRow, loadDailyMovie } from "@/lib/dailyMovie";
 import { movieFromDb, type MovieRow } from "@/lib/movieFromDb";
 import { normalizeForAutocompleteMatch, normalizeForComparison } from "@/lib/answerNormalize";
+import { titleKey } from "@/lib/titleMatch";
 import { getPrecisionSuggestions } from "@/lib/autocompleteMatch";
 import suggestionCatalog from "@/data/suggestionCatalog.json";
 
@@ -27,21 +29,12 @@ export async function getDailyMovie(dateKey: string): Promise<{ movie: Movie; da
   }
   try {
     const supabase = await createClient();
-    const { data: schedule, error: scheduleError } = await supabase
-      .from("daily_schedule")
-      .select("movie_id")
-      .eq("scheduled_date", dateKey)
-      .single();
-    if (scheduleError || !schedule?.movie_id) {
-      logDailyFallback("no movie scheduled", dateKey);
+    const result = await loadDailyMovie(supabase, dateKey);
+    if ("missing" in result) {
+      logDailyFallback(result.missing, dateKey);
       return null;
     }
-    const row = await fetchMovieRow(supabase, schedule.movie_id);
-    if (!row || !row.is_playable) {
-      logDailyFallback(row ? "scheduled movie not playable" : "scheduled movie not found", dateKey);
-      return null;
-    }
-    return { movie: movieFromDb(row), dateKey };
+    return result.payload;
   } catch (e) {
     logDailyFallback("fetch failed", dateKey);
     return null;
@@ -71,31 +64,6 @@ export async function getRandomPracticeMovie(): Promise<Movie | null> {
     logPracticeFallback("fetch failed");
     return null;
   }
-}
-
-async function fetchMovieRow(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  movieId: string
-): Promise<MovieRow | null> {
-  const { data: movie, error: movieError } = await supabase
-    .from("movies")
-    .select("id, title, year, genre, cast_hint, plot_hint, poster_url, poster_path, is_playable, hint_1, hint_2, hint_3, hint_4")
-    .eq("id", movieId)
-    .single();
-  if (movieError || !movie) return null;
-  const { data: taglines } = await supabase
-    .from("taglines")
-    .select("tagline_text, is_primary")
-    .eq("movie_id", movieId);
-  const { data: aliasRows } = await supabase
-    .from("accepted_aliases")
-    .select("alias")
-    .eq("movie_id", movieId);
-  return {
-    ...(movie as DbMovie),
-    taglines: taglines ?? [],
-    aliases: (aliasRows ?? []).map((a: { alias: string }) => a.alias),
-  };
 }
 
 /** Fetch full movie row by id (for admin). */
@@ -262,9 +230,11 @@ function mergeUniqueSuggestions(
   for (const item of base) {
     map.set(`${item.normalizedTitle}::${item.year}`, item);
   }
+  // The game's own spelling may differ: "3 Men and a Baby" is already listed as "Three Men and a Baby".
+  const known = new Set(base.map((item) => `${titleKey(item.title)}::${item.year}`));
   for (const item of required) {
     const key = `${item.normalizedTitle}::${item.year}`;
-    if (!map.has(key)) map.set(key, item);
+    if (!map.has(key) && !known.has(`${titleKey(item.title)}::${item.year}`)) map.set(key, item);
   }
   return Array.from(map.values());
 }
